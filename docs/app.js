@@ -28,7 +28,7 @@
   const S = {
     token: LS.get('token', null), user: LS.get('user', null), boot: LS.get('boot', null),
     compiled: null, mesMov: mesActual(), mesPan: mesActual(), movData: null, panData: null,
-    f: { who: 'all', tipo: 'all', q: '' }, rubroFiltro: 'total', editing: null, sugg: null
+    f: { who: 'all', tipo: 'all', q: '' }, rubroFiltro: 'total', tarjFiltro: 'todo', tarjAbiertas: {}, editing: null, sugg: null
   };
 
   /* ---------------- API ---------------- */
@@ -455,11 +455,33 @@
       <div class="bar"><i style="width:${u.totalARS / maxU * 100}%;background:var(--${i ? 'u2' : 'u1'})"></i></div>
       <small style="color:var(--ink-2)">Pagó compartido ${fmtARS(u.compartidoARS)} · Gastos personales propios ${fmtARS(u.personalARS)}${u.usdNominal ? ' · ' + fmtUSD(u.usdNominal) : ''}</small></div>`).join('') + '</div>';
 
-    // Por tarjeta (para controlar el resumen)
+    // Por tarjeta (para controlar el resumen), con detalle y filtro
     if (d.porTarjeta && d.porTarjeta.length) {
-      h += `<div class="card"><h3>Por tarjeta <span style="text-transform:none;letter-spacing:0;font-weight:400">· incluye cuotas del mes</span></h3>` +
-        d.porTarjeta.map(t => `<div class="subs" style="display:flex;justify-content:space-between;padding:6px 0;color:var(--ink)"><span>${esc(t.tarjeta)} <small style="color:var(--ink-3)">(${t.cantidad})</small></span>
-          <span class="num" style="text-align:right"><b>${fmtARS(t.arsNominal)}</b>${t.usdNominal ? `<br><small>+ ${fmtUSD(t.usdNominal)}</small>` : ''}</span></div>`).join('') + '</div>';
+      const tf = S.tarjFiltro;
+      const okT = it => tf === 'todo' || (tf === 'compartido' ? it.tipo !== 'Personal' : it.tipo === 'Personal');
+      const tarjs = d.porTarjeta.map(t => {
+        const items = (t.items || []).filter(okT);
+        const ars = items.filter(i => i.moneda !== 'USD').reduce((a, i) => a + i.montoOrig, 0);
+        const usd = items.filter(i => i.moneda === 'USD').reduce((a, i) => a + i.montoOrig, 0);
+        return { t, items, ars, usd };
+      }).filter(x => x.items.length);
+      h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap"><h3 style="margin:0">Por tarjeta</h3>
+        <div class="seg" id="tarjSeg">${[['todo', 'Todo'], ['compartido', 'Compartido'], ['personal', 'Personal']].map(([k, l]) => `<button data-k="${k}" class="${k === tf ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <p style="margin:0 0 6px;font-size:12px;color:var(--ink-3)">Incluye las cuotas que caen este mes · tocá una tarjeta para ver el detalle</p>`;
+      h += tarjs.length ? tarjs.map(({ t, items, ars, usd }) => {
+        const open = S.tarjAbiertas[t.tarjeta];
+        const det = items.map(i => {
+          const f = i.fecha ? new Date(i.fecha + 'T12:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : '';
+          const tag = i.tipo === 'Personal' ? `<span class="tag p">Personal${i.personalDe ? ' ' + esc(i.personalDe) : ''}</span>` : '<span class="tag">Compartido</span>';
+          const cu = i.cuota && i.cuota !== '1/1' ? ` · cuota ${esc(i.cuota)}` : '';
+          return `<div class="titem"><div class="tx"><b>${esc(i.descripcion)} ${tag}</b><small>${esc(f)}${cu} · ${esc(i.subrubro)}</small></div>
+            <div class="num am">${i.moneda === 'USD' ? fmtUSD(i.montoOrig) : fmtARS(i.montoOrig)}</div></div>`;
+        }).join('');
+        return `<div class="rub tarj ${open ? 'open' : ''}" data-t="${esc(t.tarjeta)}"><div class="h"><span>${open ? '▾' : '▸'} ${esc(t.tarjeta)} <small style="color:var(--ink-3);font-weight:400">(${items.length})</small></span>
+          <span class="num" style="text-align:right">${fmtARS(ars)}${usd ? `<br><small style="font-weight:400">+ ${fmtUSD(usd)}</small>` : ''}</span></div>
+          <div class="subs tdet">${det}</div></div>`;
+      }).join('') : '<div class="empty" style="padding:16px">Sin movimientos para este filtro</div>';
+      h += '</div>';
     }
 
     // Por rubro
@@ -488,7 +510,11 @@
     if (d.dolar) h += `<p style="text-align:center;color:var(--ink-3);font-size:12px">Dólar ${esc(d.dolar.tipo)} hoy: ${fmtARS(d.dolar.venta)}${d.dolar.aproximada ? ' (último disponible)' : ''}</p>`;
 
     $('#panel').innerHTML = h;
-    $$('#panel .rub').forEach(el => el.addEventListener('click', () => el.classList.toggle('open')));
+    $$('#panel .rub:not(.tarj)').forEach(el => el.addEventListener('click', () => el.classList.toggle('open')));
+    $$('#panel .rub.tarj > .h').forEach(el => el.addEventListener('click', () => {
+      const k = el.parentNode.dataset.t; S.tarjAbiertas[k] = !S.tarjAbiertas[k]; renderPanel();
+    }));
+    const ts = $('#tarjSeg'); if (ts) ts.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.tarjFiltro = b.dataset.k; renderPanel(); } });
     const seg = $('#rubSeg'); if (seg) seg.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.rubroFiltro = b.dataset.k; renderPanel(); } });
     const cb = $('#cerrarBtn'); if (cb) cb.addEventListener('click', async () => {
       const msg = c.monto > 0 ? `¿Registrar que ${c.deudor} le transfirió ${fmtARS(c.monto)} a ${c.acreedor}?` : '¿Registrar el mes como compensado?';
