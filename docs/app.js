@@ -226,7 +226,16 @@
     $('#tarjetaBox').classList.toggle('hidden', !cs.length);
     $('#fTarjeta').innerHTML = cs.map(t => `<button type="button" data-v="${esc(t.nombre)}" class="${t.nombre === ed.tarjeta ? 'on' : ''}">${esc(t.nombre)}<small>titular ${esc(t.titular)}</small></button>`).join('');
   }
-  function renderPago() { opts($('#fPago'), S.users, ed.pago, v => v === S.users[1] ? 'u2' : ''); }
+  function renderPago() {
+    const c = esTarjetaMedio(ed.medio) ? cardByName(ed.tarjeta) : null;
+    if (c && S.users.indexOf(c.titular) >= 0) {
+      // Con tarjeta paga siempre el titular: no se puede cambiar
+      ed.pago = c.titular;
+      $('#fPago').innerHTML = `<button type="button" class="on ${c.titular === S.users[1] ? 'u2' : ''}" disabled>${esc(c.titular)}</button><span class="lblhint" style="align-self:center">titular de la tarjeta</span>`;
+      return;
+    }
+    opts($('#fPago'), S.users, ed.pago, v => v === S.users[1] ? 'u2' : '');
+  }
   function renderTipo() {
     const cur = ed.tipo === 'Personal' ? 'P|' + ed.personalDe : 'Compartido';
     const vals = [['Compartido', 'Compartido']].concat(S.users.map(u => ['P|' + u, 'Personal de ' + u]));
@@ -239,7 +248,10 @@
     renderTipo();
   });
   bindOpts($('#fCuotas'), 'cuotas');
-  bindOpts($('#fPago'), 'pago');
+  $('#fPago').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    ed.pago = b.dataset.v; renderPago();
+  });
   bindOpts($('#fMoneda'), 'moneda', updConv);
   $('#fMonto').addEventListener('input', updConv); $('#fCot').addEventListener('input', updConv);
   $('#fRubro').addEventListener('change', () => { fillSubs(); $('#fRubro').classList.remove('flag'); });
