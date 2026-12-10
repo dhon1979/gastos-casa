@@ -209,18 +209,31 @@
 
     // tarjeta concreta (hoja Tarjetas)
     const cards = normTarjetas(opts.tarjetas);
+    // "terminada en 5419": los dígitos de una tarjeta nunca son el monto
+    if ((m = /\b(?:terminad[ao]|que termina|finalizad[ao]) en\b/.exec(n))) spans.push([m.index, m.index + m[0].length]);
+    // un número seguido de "pesos/mil/lucas/dólares" o precedido por "$" es un monto, no una tarjeta
+    const esMonto = st => /^\s*(?:pesos?|mil|lucas?|k\b|dolares?|usd)/.test(n.slice(st + 4)) || /\$\s*$/.test(n.slice(0, st));
+    cards.forEach(c => c.claves.filter(k => /^\d{4}$/.test(k)).forEach(k => {
+      const re = new RegExp('(?:^|[^0-9])(' + k + ')(?![0-9])', 'g'); let mm;
+      while ((mm = re.exec(n))) { const st = mm.index + mm[0].length - 4; if (!esMonto(st)) spans.push([st, st + 4]); }
+    }));
     if (cards.length) {
       const esTarjeta = res.medio === MEDIO_CRED || res.medio === MEDIO_DEB;
       let cand = res.medio && !esTarjeta ? [] : cards.filter(c => !res.medio || c.medio === res.medio);
       if (titular) cand = cand.filter(c => normKey(c.titular) === normKey(titular));
       const hits = {};
-      const conClave = cand.filter(c => c.claves.some(kw => {
+      // puntaje por palabras clave: los últimos 4 dígitos valen más que marca o banco
+      const score = {};
+      cand.forEach(c => c.claves.forEach(kw => {
         const mm = new RegExp('(?:^|[^a-z0-9])(' + escRe(kw) + ')(?=$|[^a-z0-9])').exec(n);
-        if (!mm) return false;
+        if (!mm) return;
         const st = mm.index + mm[0].length - mm[1].length;
+        if (/^\d{4}$/.test(kw) && esMonto(st)) return;
         (hits[c.nombre] = hits[c.nombre] || []).push([st, st + mm[1].length]);
-        return true;
+        score[c.nombre] = (score[c.nombre] || 0) + (/^\d{4}$/.test(kw) ? 10 : 1);
       }));
+      const best = Math.max(0, ...cand.map(c => score[c.nombre] || 0));
+      const conClave = best ? cand.filter(c => score[c.nombre] === best) : [];
       if (conClave.length) cand = conClave;
       if (cand.length === 1 && (conClave.length || titular || esTarjeta)) {
         const c = cand[0];

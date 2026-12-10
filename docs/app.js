@@ -124,6 +124,8 @@
   function defaultCard(md, titular) {
     let cs = cardsFor(md);
     if (titular) cs = cs.filter(t => t.titular === titular);
+    const fav = cs.find(t => t.favorita);
+    if (fav) return fav.nombre;
     const last = LS.get('lastTarjeta_' + S.user + '_' + md, null);
     if (last && cs.some(t => t.nombre === last)) return last;
     return cs.length === 1 ? cs[0].nombre : '';
@@ -211,6 +213,7 @@
   });
   $('#fTarjeta').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.new) { openNewCard(); return; }
     setTarjeta(b.dataset.v === ed.tarjeta ? '' : b.dataset.v);
   });
   function setTarjeta(nombre) {
@@ -223,9 +226,46 @@
   }
   function renderTarjetas() {
     const cs = esTarjetaMedio(ed.medio) ? cardsFor(ed.medio) : [];
-    $('#tarjetaBox').classList.toggle('hidden', !cs.length);
-    $('#fTarjeta').innerHTML = cs.map(t => `<button type="button" data-v="${esc(t.nombre)}" class="${t.nombre === ed.tarjeta ? 'on' : ''}">${esc(t.nombre)}<small>titular ${esc(t.titular)}</small></button>`).join('');
+    $('#tarjetaBox').classList.toggle('hidden', !esTarjetaMedio(ed.medio));
+    const ddmm = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) : '';
+    $('#fTarjeta').innerHTML = cs.map(t => {
+      const info = ['titular ' + t.titular, t.proximoCierre ? 'cierra ' + ddmm(t.proximoCierre) : ''].filter(Boolean).join(' · ');
+      return `<button type="button" data-v="${esc(t.nombre)}" class="${t.nombre === ed.tarjeta ? 'on' : ''}">${t.favorita ? '★ ' : ''}${esc(t.nombre)}<small>${esc(info)}</small></button>`;
+    }).join('') + '<button type="button" class="add" data-new="1">+ Nueva tarjeta</button>';
   }
+  /* ---- Alta de tarjeta ---- */
+  let ncTitular = null;
+  function openNewCard() {
+    const deb = ed.medio === 'Débito';
+    ncTitular = S.user;
+    $('#ncTipo').textContent = deb ? '(débito)' : '(crédito)';
+    $('#ncMarcaBox').classList.toggle('hidden', deb);
+    $('#ncCierreBox').classList.toggle('hidden', deb);
+    ['#ncBanco', '#ncU4', '#ncCierre'].forEach(s => { $(s).value = ''; });
+    renderNcTitular();
+    $('#newCard').classList.remove('hidden');
+    setTimeout(() => $('#ncBanco').focus(), 50);
+  }
+  function renderNcTitular() { opts($('#ncTitular'), S.users, ncTitular, v => v === S.users[1] ? 'u2' : ''); }
+  $('#ncTitular').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; ncTitular = b.dataset.v; renderNcTitular(); });
+  $('#ncCancel').addEventListener('click', () => $('#newCard').classList.add('hidden'));
+  $('#ncSave').addEventListener('click', async () => {
+    const u4 = $('#ncU4').value.replace(/\D/g, '');
+    if (!$('#ncBanco').value.trim()) return toast('Falta el banco');
+    if (u4.length !== 4) return toast('Poné los últimos 4 dígitos');
+    const tarjeta = { medio: ed.medio, marca: ed.medio === 'Débito' ? '' : $('#ncMarca').value, banco: $('#ncBanco').value.trim(),
+      ultimos4: u4, titular: ncTitular, diaCierre: $('#ncCierre').value };
+    $('#ncSave').disabled = true;
+    try {
+      const r = await api('crearTarjeta', { tarjeta });
+      if (S.boot) { S.boot.tarjetas = r.tarjetas; LS.set('boot', S.boot); }
+      $('#newCard').classList.add('hidden');
+      setTarjeta(r.tarjeta);
+      toast(r.existente ? 'Esa tarjeta ya estaba: la seleccioné' : 'Tarjeta agregada ✓');
+    } catch (e) { toast(e.server ? e.message : 'Sin conexión: no se pudo agregar la tarjeta'); }
+    finally { $('#ncSave').disabled = false; }
+  });
+
   function renderPago() {
     const c = esTarjetaMedio(ed.medio) ? cardByName(ed.tarjeta) : null;
     if (c && S.users.indexOf(c.titular) >= 0) {
@@ -310,7 +350,7 @@
     sheet.classList.add('on'); sheetBg.classList.add('on');
     if (!m.monto) setTimeout(() => $('#fMonto').focus(), 250);
   }
-  function closeSheet() { sheet.classList.remove('on'); sheetBg.classList.remove('on'); }
+  function closeSheet() { sheet.classList.remove('on'); sheetBg.classList.remove('on'); $('#newCard').classList.add('hidden'); }
   $('#cancelBtn').addEventListener('click', closeSheet); sheetBg.addEventListener('click', closeSheet);
 
   $('#movForm').addEventListener('submit', async e => {
@@ -358,7 +398,8 @@
     const u2 = m.pago === S.users[1] ? 'u2' : '';
     const usd = m.moneda === 'USD';
     const det = [m.subrubro, m.tarjeta || m.medio, m.cuotas > 1 ? m.cuotas + ' cuotas' : '', 'pagó ' + m.pago].filter(Boolean).join(' · ');
-    const pTag = m.tipo === 'Personal' ? `<span class="tag p">Personal${m.personalDe ? ' ' + esc(m.personalDe) : ''}</span>` : '';
+    const pTag = (m.tipo === 'Personal' ? `<span class="tag p">Personal${m.personalDe ? ' ' + esc(m.personalDe) : ''}</span>` : '') +
+      (m.mesBase && m.mes && m.mesBase !== m.mes ? `<span class="tag">resumen ${esc(mesCorto(m.mesBase))}</span>` : '');
     return `<div class="row" data-id="${esc(m.id)}">
       <div class="ic">${ICON[m.rubro] || '📦'}<i class="${u2}"></i></div>
       <div class="tx"><b>${esc(m.descripcion)}${pTag}${m.pendiente ? '<span class="tag">pendiente</span>' : ''}${extra || ''}</b><small>${esc(det)}</small></div>
@@ -401,7 +442,7 @@
   function renderMovs() {
     renderFilters();
     const d = S.movData; if (!d) return;
-    const list = d.movimientos.filter(pass);
+    const list = d.movimientos.filter(pass).sort((a, b) => (b.fechaHora || '').localeCompare(a.fechaHora || ''));
     const cuotas = d.cuotasPrevias.filter(pass);
     const total = list.reduce((a, m) => a + m.montoARS, 0);
     $('#movCount').textContent = list.length + (list.length === 1 ? ' compra' : ' compras');
@@ -418,8 +459,8 @@
     });
     if (cuotas.length) {
       const ct = cuotas.reduce((a, x) => a + x.montoARS, 0);
-      html += `<div class="daygroup"><span>Cuotas de compras anteriores</span><span class="num">${fmtARS(ct)}</span></div>`;
-      html += cuotas.map(x => rowHTML({ id: '', descripcion: x.descripcion, rubro: x.rubro, subrubro: x.subrubro, medio: 'Cuota ' + x.cuota, tarjeta: x.tarjeta ? x.tarjeta + ' · cuota ' + x.cuota : '', personalDe: x.personalDe,
+      html += `<div class="daygroup"><span>De meses anteriores (cuotas y cierre)</span><span class="num">${fmtARS(ct)}</span></div>`;
+      html += cuotas.map(x => rowHTML({ id: '', descripcion: x.descripcion, rubro: x.rubro, subrubro: x.subrubro, medio: 'Cuota ' + x.cuota, tarjeta: x.tarjeta ? x.tarjeta + (x.cuota === '1/1' ? ' · compra ' + (x.fecha ? x.fecha.slice(8, 10) + '/' + x.fecha.slice(5, 7) : 'mes anterior') : ' · cuota ' + x.cuota) : '', personalDe: x.personalDe,
         pago: x.pago, tipo: x.tipo, moneda: x.moneda, monto: x.montoOrig, montoARS: x.montoARS, cuotas: 1 })).join('');
     }
     $('#movList').innerHTML = html || '<div class="empty">Sin movimientos para este filtro</div>';

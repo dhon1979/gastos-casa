@@ -101,7 +101,21 @@
       <div class="f"><label>Detalle</label><input id="fSub" list="subList" placeholder="Ej: Verdulería"><datalist id="subList"></datalist></div>
     </div>
     <div class="f"><label>Medio de pago</label><div class="opts" id="fMedio"></div></div>
-    <div class="f hidden" id="tarjetaBox"><label>¿Qué tarjeta? <span class="lblhint">(define quién paga)</span></label><div class="opts" id="fTarjeta"></div></div>
+    <div class="f hidden" id="tarjetaBox"><label>¿Qué tarjeta? <span class="lblhint">(define quién paga · ★ la más usada)</span></label><div class="opts" id="fTarjeta"></div></div>
+    <div class="newcard hidden" id="newCard">
+      <div class="nc-title">Nueva tarjeta <span class="lblhint" id="ncTipo"></span></div>
+      <div class="two">
+        <div class="f" id="ncMarcaBox"><label>Marca</label><select id="ncMarca"><option>Visa</option><option>Mastercard</option><option>American Express</option><option>Naranja</option><option>Cabal</option><option value="">Otra</option></select></div>
+        <div class="f"><label>Banco</label><input id="ncBanco" list="bancosList" placeholder="Ej: Macro" autocomplete="off">
+          <datalist id="bancosList"><option value="Macro"><option value="Galicia"><option value="Santander"><option value="BBVA"><option value="Nación"><option value="Provincia"><option value="Patagonia"><option value="Credicoop"><option value="ICBC"><option value="Supervielle"><option value="Brubank"><option value="Naranja X"><option value="Mercado Pago"><option value="Ualá"></datalist></div>
+      </div>
+      <div class="two">
+        <div class="f"><label>Últimos 4 dígitos</label><input id="ncU4" inputmode="numeric" maxlength="4" placeholder="5419" class="num"></div>
+        <div class="f" id="ncCierreBox"><label>Día de cierre</label><input id="ncCierre" inputmode="numeric" maxlength="2" placeholder="Ej: 19" class="num"></div>
+      </div>
+      <div class="f"><label>Titular <span class="lblhint">(quien paga el resumen)</span></label><div class="opts u" id="ncTitular"></div></div>
+      <div class="actions" style="margin-top:4px"><button type="button" class="btn ghost" id="ncCancel">Cancelar</button><button type="button" class="btn" id="ncSave">Agregar tarjeta</button></div>
+    </div>
     <div class="f hidden" id="cuotasBox"><label>Cuotas</label><div class="opts" id="fCuotas"></div></div>
     <div class="f"><label>Pagó</label><div class="opts u" id="fPago"></div></div>
     <div class="f"><label>¿De quién es el gasto?</label><div class="opts" id="fTipo"></div></div>
