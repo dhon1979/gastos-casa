@@ -158,6 +158,11 @@ main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
 .opts.u button.on.u2 { background: var(--u2); border-color: var(--u2); color: #fff; }
 .lblhint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink-3); }
 .opts button small { display: block; font-size: 11px; opacity: .75; font-weight: 400; }
+.sub .sh { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; cursor: pointer; }
+.sub .sh span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub.open .sh { color: var(--ink); font-weight: 600; }
+.subs .sub { display: block !important; padding: 0 !important; }
+.sitems { display: block !important; margin: 0 0 8px 14px; padding: 0 !important; }
 .tdet { padding-left: 0 !important; }
 .titem { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0 !important; border-top: 1px solid var(--line); }
 .titem .tx { min-width: 0; flex: 1; display: block !important; padding: 0 !important; }

@@ -28,7 +28,7 @@
   const S = {
     token: LS.get('token', null), user: LS.get('user', null), boot: LS.get('boot', null),
     compiled: null, mesMov: mesActual(), mesPan: mesActual(), movData: null, panData: null,
-    f: { who: 'all', tipo: 'all', q: '' }, rubroFiltro: 'total', tarjFiltro: 'todo', tarjAbiertas: {}, editing: null, sugg: null
+    f: { who: 'all', tipo: 'all', q: '' }, rubroFiltro: 'total', tarjFiltro: 'todo', tarjAbiertas: {}, rubAbiertos: {}, subAbiertos: {}, editing: null, sugg: null
   };
 
   /* ---------------- API ---------------- */
@@ -543,10 +543,27 @@
     const totR = rubs.reduce((a, r) => a + r.v, 0) || 1;
     h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0">Por rubro</h3>
       <div class="seg" id="rubSeg">${[['total', 'Todo'], ['compartido', 'Compartido'], ['personal', 'Personal']].map(([k, l]) => `<button data-k="${k}" class="${k === key ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
-    h += rubs.length ? rubs.map(r => `<div class="rub"><div class="h"><span>${ICON[r.rubro] || '📦'} ${esc(r.rubro)}</span><span class="num">${fmtARS(r.v)} <small style="color:var(--ink-3);font-weight:400">${Math.round(r.v / totR * 100)}%</small></span></div>
-      <div class="bar"><i style="width:${r.v / rubs[0].v * 100}%"></i></div>
-      <div class="subs">${r.subrubros.filter(s => s[key] > 0).sort((a, b) => b[key] - a[key]).map(s => `<div><span>${esc(s.subrubro)} <small>(${s.cantidad})</small></span><span class="num">${fmtARS(s[key])}</span></div>`).join('')}</div></div>`).join('')
-      : '<div class="empty">Sin gastos</div>';
+    const okR = it => key === 'total' || (key === 'compartido' ? it.tipo !== 'Personal' : it.tipo === 'Personal');
+    const itemHTML = i => {
+      const f = i.fecha ? new Date(i.fecha + 'T12:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : '';
+      const tag = i.tipo === 'Personal' ? `<span class="tag p">Personal${i.personalDe ? ' ' + esc(i.personalDe) : ''}</span>` : '';
+      const cu = i.cuota && i.cuota !== '1/1' ? ' · cuota ' + i.cuota : '';
+      const det = [f + cu, i.tarjeta || i.medio, 'pagó ' + i.pago].filter(Boolean).join(' · ');
+      return `<div class="titem"><div class="tx"><b>${esc(i.descripcion)} ${tag}</b><small>${esc(det)}</small></div>
+        <div class="num am">${i.moneda === 'USD' ? fmtUSD(i.montoOrig) : fmtARS(i.montoARS)}</div></div>`;
+    };
+    h += rubs.length ? rubs.map(r => {
+      const rOpen = S.rubAbiertos[r.rubro];
+      const subs = r.subrubros.filter(s => s[key] > 0).sort((a, b) => b[key] - a[key]).map(s => {
+        const k = r.rubro + '|' + s.subrubro, sOpen = S.subAbiertos[k];
+        const its = (s.items || []).filter(okR);
+        return `<div class="sub ${sOpen ? 'open' : ''}" data-k="${esc(k)}"><div class="sh"><span>${sOpen ? '▾' : '▸'} ${esc(s.subrubro)} <small>(${its.length})</small></span><span class="num">${fmtARS(s[key])}</span></div>
+          ${sOpen ? `<div class="sitems">${its.map(itemHTML).join('')}</div>` : ''}</div>`;
+      }).join('');
+      return `<div class="rub rubro ${rOpen ? 'open' : ''}" data-r="${esc(r.rubro)}"><div class="h"><span>${ICON[r.rubro] || '📦'} ${esc(r.rubro)}</span><span class="num">${fmtARS(r.v)} <small style="color:var(--ink-3);font-weight:400">${Math.round(r.v / totR * 100)}%</small></span></div>
+        <div class="bar"><i style="width:${r.v / rubs[0].v * 100}%"></i></div>
+        <div class="subs">${subs}</div></div>`;
+    }).join('') : '<div class="empty">Sin gastos</div>';
     h += '</div>';
 
     // Evolución
@@ -563,7 +580,12 @@
     if (d.dolar) h += `<p style="text-align:center;color:var(--ink-3);font-size:12px">Dólar ${esc(d.dolar.tipo)} hoy: ${fmtARS(d.dolar.venta)}${d.dolar.aproximada ? ' (último disponible)' : ''}</p>`;
 
     $('#panel').innerHTML = h;
-    $$('#panel .rub:not(.tarj)').forEach(el => el.addEventListener('click', () => el.classList.toggle('open')));
+    $$('#panel .rub.rubro > .h, #panel .rub.rubro > .bar').forEach(el => el.addEventListener('click', () => {
+      const k = el.parentNode.dataset.r; S.rubAbiertos[k] = !S.rubAbiertos[k]; el.parentNode.classList.toggle('open', S.rubAbiertos[k]);
+    }));
+    $$('#panel .sub > .sh').forEach(el => el.addEventListener('click', e => {
+      e.stopPropagation(); const k = el.parentNode.dataset.k; S.subAbiertos[k] = !S.subAbiertos[k]; renderPanel();
+    }));
     $$('#panel .rub.tarj > .h').forEach(el => el.addEventListener('click', () => {
       const k = el.parentNode.dataset.t; S.tarjAbiertas[k] = !S.tarjAbiertas[k]; renderPanel();
     }));
